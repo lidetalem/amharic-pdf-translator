@@ -2,17 +2,15 @@
 import hashlib
 import json
 import os
-import sqlite3
-from contextlib import closing
 from pathlib import Path
 
 from app.core.config import get_settings
+from app.services import db
 from app.services.glossary import DEFAULT_GLOSSARY, merge_glossary
 from app.services.pdf_translate import translate_pdf
 from app.services.translator import translate_blocks, usage
 
 GLOSSARY_FILE = Path("glossary.json")
-CACHE_FILE = Path("cache/translations.db")
 
 
 def load_glossary() -> dict[str, str]:
@@ -23,19 +21,15 @@ def load_glossary() -> dict[str, str]:
 
 def cached(translate, glossary):
     """Wrap a translator so finished requests are never paid for twice."""
-    CACHE_FILE.parent.mkdir(exist_ok=True)
-
     def run(texts):
         raw = json.dumps([get_settings().gemini_model, glossary, texts], ensure_ascii=False, sort_keys=True)
         key = hashlib.sha256(raw.encode()).hexdigest()
-        with closing(sqlite3.connect(CACHE_FILE)) as db, db:
-            db.execute("create table if not exists t (k text primary key, v text)")
-            row = db.execute("select v from t where k=?", (key,)).fetchone()
+        row = db.query("select v from cache where k=?", (key,))
         if row:
-            return json.loads(row[0])
+            return json.loads(row[0][0])
         result = translate(texts, glossary)
-        with closing(sqlite3.connect(CACHE_FILE)) as db, db:
-            db.execute("insert or replace into t values (?,?)", (key, json.dumps(result, ensure_ascii=False)))
+        db.query("insert into cache values (?,?) on conflict (k) do nothing",
+                 (key, json.dumps(result, ensure_ascii=False)))
         return result
     return run
 

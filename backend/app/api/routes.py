@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -5,6 +6,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.core.config import get_settings
 from app.services.chunking import chunk_text
+from app.services.db import query
 from app.services.glossary import merge_glossary
 from app.services.pdf_service import PDFInspectionError, inspect_pdf
 from app.services.translator import TranslationError, translate_text
@@ -35,8 +37,16 @@ async def inspect_document(file: UploadFile = File(...)):
         destination.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    destination.unlink(missing_ok=True)
+    document_id = safe_name.removesuffix(".pdf")
+    expired = time.time() - 86400  # uploads and results are kept for one day
+    query("delete from docs where created < ?", (expired,))
+    query("delete from jobs where created < ?", (expired,))
+    query("insert into docs values (?,?,?,?)", (document_id, file.filename, data, time.time()))
+    result.pop("pages")
+
     return {
-        "document_id": safe_name.removesuffix(".pdf"),
+        "document_id": document_id,
         "filename": Path(file.filename or "document.pdf").name,
         **result,
     }

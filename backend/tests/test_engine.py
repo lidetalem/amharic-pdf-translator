@@ -1,11 +1,11 @@
 import pymupdf
 
-from app.services import engine
+from app.services import db, engine
 from app.services.pdf_translate import translate_pdf
 
 
 def test_cache_prevents_repeat_requests(tmp_path, monkeypatch):
-    monkeypatch.setattr(engine, "CACHE_FILE", tmp_path / "c.db")
+    monkeypatch.setattr(db, "CACHE_FILE", tmp_path / "c.db")
     calls = []
     run = engine.cached(lambda t, g: calls.append(t) or ["ሰላም"], {})
     assert run(["Hello"]) == run(["Hello"]) == ["ሰላም"]

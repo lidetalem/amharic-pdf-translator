@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import secrets
+
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.jobs import router as jobs_router
@@ -23,8 +25,18 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
-app.include_router(router)
-app.include_router(jobs_router)
+
+
+def require_password(x_app_password: str = Header("")):
+    expected = settings.app_password
+    if not expected and settings.app_env != "development":
+        raise HTTPException(503, "Set APP_PASSWORD on the server.")
+    if expected and not secrets.compare_digest(x_app_password.encode(), expected.encode()):
+        raise HTTPException(401, "Wrong app password.")
+
+
+app.include_router(router, dependencies=[Depends(require_password)])
+app.include_router(jobs_router, dependencies=[Depends(require_password)])
 
 
 @app.get("/")

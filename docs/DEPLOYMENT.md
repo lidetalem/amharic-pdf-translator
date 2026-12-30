@@ -1,31 +1,21 @@
-# Deployment guide
+# Deploy: Neon + Render + Vercel
 
-## Before deployment
-The initial implementation supports API health checks, PDF structural inspection, and a sample text translation endpoint. It does **not** yet implement a complete background PDF translation/export workflow.
+Secrets go into Render, never into GitHub files. GitHub "Actions secrets" are only for workflows; this app does not need them.
 
-## Render API
-1. Push the repository to GitHub.
-2. In Render, create a new Blueprint and select this repository, or create a Python Web Service manually.
-3. Use `backend` as Root Directory.
-4. Build: `pip install -r requirements.txt`
-5. Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-6. Set `GEMINI_API_KEY` as a secret environment variable.
-7. Set `FRONTEND_ORIGIN` to the deployed Vercel URL.
-8. Verify `https://YOUR-RENDER-SERVICE.onrender.com/health`.
+1. **Gemini**: create a key at https://aistudio.google.com/apikey.
+2. **Neon** (neon.tech): create a project and copy the connection string (`postgresql://...`). Tables are created automatically.
+3. **Render** (render.com): New > Blueprint > this repository. Enter:
+   - `DATABASE_URL`: the Neon string
+   - `GEMINI_API_KEY`: your key
+   - `APP_PASSWORD`: a long password you make up
+   - `FRONTEND_ORIGIN`: `http://localhost:5173` for now
+4. Open `https://YOUR-SERVICE.onrender.com/health`; it should show `"status":"ok"`.
+5. **Vercel** (vercel.com): Add New > Project > this repository. Set Root Directory to `frontend` and add `VITE_API_BASE_URL` = your Render URL. Deploy.
+6. In Render set `FRONTEND_ORIGIN` to the Vercel URL (`https://...vercel.app`) and let it redeploy.
+7. Open the Vercel URL, enter the app password, upload a PDF and translate pages 1-3.
 
-## Vercel frontend
-1. Import the same repository.
-2. Set Root Directory to `frontend`.
-3. Set `VITE_API_BASE_URL` to the Render service URL (no trailing slash).
-4. Deploy and test PDF inspection.
+## How it works
+The browser (Vercel) sends the PDF to the API (Render). Render sends only page text to Gemini, writes the Amharic into the PDF, and stores files and finished translations in Neon.
 
-## Production requirements before 427 pages
-- Move uploaded PDFs and outputs to durable object storage (S3-compatible storage or equivalent).
-- Add PostgreSQL-backed document/job records.
-- Add a separate background worker and durable queue; do not run a 427-page job inside a web request.
-- Add resumable page-level checkpoints, retries, deduplication and cancellation.
-- Add authentication, per-user quotas, upload scanning, retention/deletion controls and rate limiting.
-- Add OCR and font assets, and test Amharic shaping on representative pages.
-- Validate the output PDF visually and programmatically before declaring a job complete.
-
-Never expose the Gemini key in frontend environment variables. Only server-side variables may contain secrets.
+## Free-tier limits
+Render's free service sleeps when idle, so the first request can take about a minute. Keep the tab open during a job. Its memory and Neon's storage are small: a very large PDF may fail, so split it into parts. Files are deleted on the first upload after they are a day old.
