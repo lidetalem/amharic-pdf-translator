@@ -1,0 +1,9 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@tailwind base; @tailwind components; @tailwind utilities;
+:root{font-family:Inter,"Noto Sans Ethiopic",system-ui,sans-serif;color:#172033;background:#f8fafc;font-synthesis:none;text-rendering:optimizeLegibility}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px}
+.brand-mark{display:grid;width:40px;height:40px;place-items:center;border-radius:13px;color:white;background:linear-gradient(145deg,#4389e5,#1e5bb4);box-shadow:0 7px 18px #3478d433}
+.upload-card{border:1px solid #e5eaf2;border-radius:24px;padding:28px;background:white;box-shadow:0 20px 60px rgba(23,32,51,.08)}
+.dropzone{border:1.5px dashed #cbd8ea;border-radius:18px;padding:38px 18px;background:#f8fbff;transition:border-color .2s,background .2s}
+.dropzone:hover{border-color:#3478d4;background:#f1f7ff}
+@media(max-width:640px){.upload-card{padding:19px}}
