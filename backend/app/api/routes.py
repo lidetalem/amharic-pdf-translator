@@ -4,6 +4,8 @@ from uuid import uuid4
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.core.config import get_settings
+from app.services.chunking import chunk_text
+from app.services.glossary import merge_glossary
 from app.services.pdf_service import PDFInspectionError, inspect_pdf
 from app.services.translator import TranslationError, translate_text
 
@@ -33,21 +35,35 @@ async def inspect_document(file: UploadFile = File(...)):
         destination.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    return {"document_id": safe_name.removesuffix(".pdf"), "filename": Path(file.filename or "document.pdf").name, **result}
+    return {
+        "document_id": safe_name.removesuffix(".pdf"),
+        "filename": Path(file.filename or "document.pdf").name,
+        **result,
+    }
 
 
 @router.post("/translate/text")
 async def translate_sample(payload: dict):
-    text = payload.get("text")
-    if not isinstance(text, str) or not text.strip():
+    source_text = payload.get("text")
+    if not isinstance(source_text, str) or not source_text.strip():
         raise HTTPException(status_code=400, detail="'text' must be a non-empty string.")
-    if len(text) > 12000:
-        raise HTTPException(status_code=413, detail="Text sample is too long; split it into smaller chunks.")
-    glossary = payload.get("glossary", {})
-    if not isinstance(glossary, dict):
+    if len(source_text) > 12000:
+        raise HTTPException(status_code=413, detail="Text sample exceeds the 12,000-character limit.")
+
+    custom_glossary = payload.get("glossary", {})
+    if not isinstance(custom_glossary, dict):
         raise HTTPException(status_code=400, detail="'glossary' must be an object.")
+
     try:
-        translated = await translate_text(text, glossary)
-    except TranslationError as exc:
+        glossary = merge_glossary(custom_glossary)
+        chunks = chunk_text(source_text)
+        translated_chunks = [await translate_text(chunk, glossary) for chunk in chunks]
+    except (TranslationError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return {"source_language": "English", "target_language": "Amharic", "translation": translated}
+
+    return {
+        "source_language": "English",
+        "target_language": "Amharic",
+        "chunk_count": len(chunks),
+        "translation": "\n\n".join(translated_chunks),
+    }
