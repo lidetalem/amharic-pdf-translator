@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     upload_dir: Path = Path("./runtime/uploads")
     output_dir: Path = Path("./runtime/outputs")
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
     gemini_max_retries: int = 3
 
     model_config = SettingsConfigDict(

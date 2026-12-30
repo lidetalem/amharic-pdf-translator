@@ -1,5 +1,7 @@
 import asyncio
+import json
 import logging
+import time
 from functools import lru_cache
 
 from google import genai
@@ -50,8 +52,7 @@ async def translate_text(text: str, glossary: dict[str, str] | None = None) -> s
                 model=settings.gemini_model,
                 contents=prompt,
                 config=types.GenerateContentConfig(
-                    temperature=0.1,
-                    max_output_tokens=8192,
+                    max_output_tokens=32768,
                 ),
             )
             result = (response.text or "").strip()
@@ -65,3 +66,31 @@ async def translate_text(text: str, glossary: dict[str, str] | None = None) -> s
                 await asyncio.sleep(min(2 ** attempt, 8))
 
     raise TranslationError(f"Translation failed after retries: {last_error}") from last_error
+
+
+def translate_blocks(texts: list[str], glossary: dict[str, str]) -> list[str]:
+    """Translate one page's blocks in a single request, keeping order and count."""
+    client = _client()  # a missing key fails at once, without retries
+    settings = get_settings()
+    terms = "\n".join(f"- {k}: {v}" for k, v in glossary.items())
+    prompt = ("Translate each string in this JSON array. Return a JSON array of strings "
+              f"with the same length and order.\nApproved terms:\n{terms}\n\n"
+              + json.dumps(texts, ensure_ascii=False))
+    for attempt in range(settings.gemini_max_retries):
+        try:
+            response = client.models.generate_content(
+                model=settings.gemini_model, contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                    response_mime_type="application/json",
+                    max_output_tokens=32768))
+            result = json.loads(response.text or "")
+            if (not isinstance(result, list) or len(result) != len(texts)
+                    or not all(isinstance(r, str) and r.strip() for r in result)):
+                raise TranslationError("Gemini returned a mismatched block list.")
+            return result
+        except Exception as exc:
+            logger.warning("Block translation failed (attempt %s): %s", attempt + 1, exc)
+            if attempt + 1 == settings.gemini_max_retries:
+                raise TranslationError(f"Translation failed after retries: {exc}") from exc
+            time.sleep(2 ** (attempt + 1))
