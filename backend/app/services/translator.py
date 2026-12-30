@@ -1,0 +1,67 @@
+import asyncio
+import logging
+from functools import lru_cache
+
+from google import genai
+from google.genai import types
+
+from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_INSTRUCTION = """You are a professional English-to-Amharic translator.
+Translate the supplied text into clear, natural, formal Amharic suitable for a
+healthcare training manual. Preserve meaning exactly. Do not add clinical advice.
+Preserve numbers, dates, percentages, citations, names, acronyms and placeholders.
+Keep the original paragraph structure. If a term is an acronym such as HIV or AIDS,
+retain the acronym. Return only the translation, without commentary."""
+
+
+class TranslationError(RuntimeError):
+    """Raised when the translation provider cannot return a translation."""
+
+
+@lru_cache(maxsize=1)
+def _client() -> genai.Client:
+    key = get_settings().gemini_api_key
+    if not key:
+        raise TranslationError("GEMINI_API_KEY is not configured on the server.")
+    return genai.Client(api_key=key)
+
+
+async def translate_text(text: str, glossary: dict[str, str] | None = None) -> str:
+    if not text.strip():
+        return text
+
+    glossary_lines = ""
+    if glossary:
+        glossary_lines = "\nUse these approved term translations consistently:\n" + "\n".join(
+            f"- {source}: {target}" for source, target in glossary.items()
+        )
+
+    prompt = f"{SYSTEM_INSTRUCTION}{glossary_lines}\n\nTEXT TO TRANSLATE:\n{text}"
+    settings = get_settings()
+    last_error: Exception | None = None
+
+    for attempt in range(settings.gemini_max_retries):
+        try:
+            response = await asyncio.to_thread(
+                _client().models.generate_content,
+                model=settings.gemini_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.1,
+                    max_output_tokens=8192,
+                ),
+            )
+            result = (response.text or "").strip()
+            if not result:
+                raise TranslationError("Gemini returned an empty translation.")
+            return result
+        except Exception as exc:  # provider exceptions vary by SDK version
+            last_error = exc
+            logger.warning("Gemini request failed (attempt %s): %s", attempt + 1, exc)
+            if attempt + 1 < settings.gemini_max_retries:
+                await asyncio.sleep(min(2 ** attempt, 8))
+
+    raise TranslationError(f"Translation failed after retries: {last_error}") from last_error
