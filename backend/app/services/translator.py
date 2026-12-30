@@ -10,6 +10,7 @@ from google.genai import types
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+usage = {"input_tokens": 0, "output_tokens": 0}
 
 SYSTEM_INSTRUCTION = """You are a professional English-to-Amharic translator.
 Translate the supplied text into clear, natural, formal Amharic suitable for a
@@ -84,6 +85,10 @@ def translate_blocks(texts: list[str], glossary: dict[str, str]) -> list[str]:
                     system_instruction=SYSTEM_INSTRUCTION,
                     response_mime_type="application/json",
                     max_output_tokens=32768))
+            meta = response.usage_metadata
+            if meta:
+                usage["input_tokens"] += meta.prompt_token_count or 0
+                usage["output_tokens"] += (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
             result = json.loads(response.text or "")
             if (not isinstance(result, list) or len(result) != len(texts)
                     or not all(isinstance(r, str) and r.strip() for r in result)):
@@ -93,4 +98,4 @@ def translate_blocks(texts: list[str], glossary: dict[str, str]) -> list[str]:
             logger.warning("Block translation failed (attempt %s): %s", attempt + 1, exc)
             if attempt + 1 == settings.gemini_max_retries:
                 raise TranslationError(f"Translation failed after retries: {exc}") from exc
-            time.sleep(2 ** (attempt + 1))
+            time.sleep(30 * (attempt + 1) if "429" in str(exc) else 2 ** (attempt + 1))

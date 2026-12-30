@@ -37,3 +37,7 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Desktop app and resume data
+runtime/
+glossary.json

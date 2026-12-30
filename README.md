@@ -2,7 +2,33 @@
 
 AI-assisted English-to-Amharic PDF translation with a React web interface and a Python processing API.
 
-> **Development status:** initial foundation. This repository is not yet a validated 427-page translation product. PDF reconstruction, OCR, persistent job storage, and production deployment must pass the staged tests described below before the full manual is processed.
+Translates English PDFs to Amharic with Gemini, as a Windows desktop app or a web app.
+
+## Desktop app (Windows 10/11, PowerShell)
+
+1. Install Python 3.12 (python.org) and Git, and create an API key at https://aistudio.google.com/apikey.
+2. Run:
+
+```powershell
+git clone https://github.com/lidetalem/amharic-pdf-translator
+cd amharic-pdf-translator
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-desktop.txt
+python main.py
+```
+
+3. Choose the PDF, paste the key (saved to `.env`), translate pages 1-5, and inspect the result before ticking **Full document**.
+
+Success: the progress bar fills and `output/` holds the PDF and a `.report.json` listing failed pages, shrunken text, pages with images and pages without text.
+
+- **Resume:** finished pages are cached in `cache/`; choose the same PDF and press Start.
+- **Glossary:** Edit glossary opens `glossary.json`. Editing it retranslates pages.
+- **Font:** an Ethiopic font is built in. To use Noto Sans Ethiopic, download it from Google Fonts and select the `.ttf`.
+- **OCR (optional):** install Tesseract (UB Mannheim installer) with English data and set `TESSDATA_PREFIX` in `.env` to its `tessdata` folder. OCR applies only to pages with no selectable text.
+- **Troubleshooting:** if activation is blocked, run `Set-ExecutionPolicy -Scope Process RemoteSigned`. For quota errors (429), wait and press Start again. Details are in `logs/app.log`.
+
+**Limits:** text inside pictures on text pages is not translated; complex layouts need visual checking; a qualified reviewer must check the medical content.
 
 ## Architecture
 
